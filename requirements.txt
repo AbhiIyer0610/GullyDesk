@@ -1,0 +1,11 @@
+mcp==2.3.0
+fastapi
+uvicorn[standard]
+httpx
+python-dotenv
+pillow
+argon2-cffi
+itsdangerous
+pytest
+ruff
+pyright
