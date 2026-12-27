@@ -21,6 +21,12 @@ def vision_model() -> str:
     return os.getenv("VISION_MODEL") or "nvidia/Nemotron-3.5-Super-VL"
 
 
+PHOTO_PROMPT = (
+    "This is the product photo attached to a support ticket. Report the item's physical "
+    "condition and any visible damage in two sentences. Do not comment on image style."
+)
+
+
 class ModelError(Exception):
     pass
 
@@ -126,7 +132,7 @@ class TokenFactory:
     async def describe_image(
         self,
         image: bytes,
-        prompt: str = "Describe this image.",
+        prompt: str = PHOTO_PROMPT,
         mime: str = "image/png",
         model: str | None = None,
     ) -> Reply:
