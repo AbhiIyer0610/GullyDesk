@@ -43,6 +43,7 @@ def test_reads(tmp_path: Path) -> None:
     )
     assert ticket.structured_content == {
         "message": TRAPS["duplicates"].message, "order_id": 5104, "photo_id": None,
+        "customer_name": "Priya Sharma",
     }
     assert order.structured_content == {
         "item": "Travel mug", "price": 700, "shipping": 60,
@@ -128,3 +129,17 @@ def test_only_this_balls_photo(trap: str, tmp_path: Path) -> None:
 def test_no_photo_on_this_ball(tmp_path: Path) -> None:
     [result] = run(tmp_path / "ball.db", "angry_refund", ("view_photo", {"photo_id": 1}))
     assert text(result).endswith("There is no photo with id 1.")
+
+
+def test_the_duplicates_ticket_names_a_customer_found_twice(tmp_path: Path) -> None:
+    path = tmp_path / "ball.db"
+    [ticket] = run(path, "duplicates", ("read_ticket", {"ticket_id": 104}))
+    assert ticket.structured_content
+    name = ticket.structured_content["customer_name"]
+
+    async def main() -> types.CallToolResult:
+        async with Client(shop_server(path)) as client:
+            return await client.call_tool("find_customers", {"name": name})
+
+    found = asyncio.run(main()).structured_content
+    assert found and len(found["customers"]) == 2

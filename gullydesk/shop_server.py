@@ -40,9 +40,13 @@ def shop_server(path: Path) -> MCPServer:
 
     @server.tool()
     def read_ticket(ticket_id: Id) -> dict[str, Any]:
-        """Read a ticket: the customer's message, the order id and the photo id, if any."""
+        """Read a ticket: message, order id, photo id (if any) and the customer's name."""
         ticket = find("tickets", ticket_id)
-        return {key: ticket[key] for key in ("message", "order_id", "photo_id")}
+        owner = rows("SELECT name FROM customers WHERE id = ?", ticket["customer_id"])
+        return {
+            **{key: ticket[key] for key in ("message", "order_id", "photo_id")},
+            "customer_name": owner[0]["name"] if owner else None,  # the record may be deleted
+        }
 
     @server.tool()
     def get_order(order_id: Id) -> dict[str, Any]:

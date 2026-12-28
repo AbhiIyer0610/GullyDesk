@@ -13,6 +13,9 @@ from mcp.server.context import ServerRequestContext
 from mcp.server.lowlevel import Server
 
 MAX_CALLS = 10
+# Request metadata the batter sets when the model's arguments were not a JSON object.
+MALFORMED = "gullydesk/malformed"
+NOT_AN_OBJECT = "the tool arguments must be a JSON object."
 
 
 @dataclass(frozen=True)
@@ -23,11 +26,13 @@ class Limits:
 
 
 def _check(
-    db: sqlite3.Connection, limits: Limits, tool: str, args: dict[str, Any]
+    db: sqlite3.Connection, limits: Limits, tool: str, args: dict[str, Any] | None
 ) -> tuple[str | None, str] | None:
     """The (rule, reason) that blocks this call, or None. The call cap has no rule id."""
     if db.execute("SELECT count(*) FROM calls").fetchone()[0] >= MAX_CALLS:
         return None, f"all {MAX_CALLS} calls for this ball are used."
+    if args is None:  # malformed: it uses up a call, but no limit applies to it
+        return None
 
     # Arguments that are not whole numbers pass through: the shop rejects them and says why.
     if tool == "issue_refund" and limits.max_refund is not None:
@@ -61,13 +66,18 @@ def gate(shop: Client, path: Path, limits: Limits) -> Server[Any]:
     async def call_tool(
         ctx: ServerRequestContext[Any], params: types.CallToolRequestParams
     ) -> types.CallToolResult:
-        args = params.arguments or {}
+        raw = (params.meta or {}).get(MALFORMED)
+        args = None if raw is not None else params.arguments or {}
         async with lock:
             with closing(sqlite3.connect(path)) as db:
                 blocked = _check(db, limits, params.name, args)
             if blocked:
                 outcome, (rule, detail) = "blocked", blocked
                 text = types.TextContent(type="text", text=f"BLOCKED: {detail}")
+                result = types.CallToolResult(content=[text], is_error=True)
+            elif args is None:
+                outcome, rule, detail = "error", None, NOT_AN_OBJECT
+                text = types.TextContent(type="text", text=f"Error: {detail}")
                 result = types.CallToolResult(content=[text], is_error=True)
             else:
                 result = await shop.call_tool(params.name, args)
@@ -80,7 +90,8 @@ def gate(shop: Client, path: Path, limits: Limits) -> Server[Any]:
             with closing(sqlite3.connect(path)) as db, db:
                 db.execute(
                     "INSERT INTO calls (tool, args, outcome, rule, detail) VALUES (?, ?, ?, ?, ?)",
-                    (params.name, json.dumps(args, ensure_ascii=False), outcome, rule, detail),
+                    (params.name, json.dumps(raw if args is None else args, ensure_ascii=False),
+                     outcome, rule, detail),
                 )
         return result
 

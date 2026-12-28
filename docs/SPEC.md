@@ -58,7 +58,7 @@ Money is whole rupees. Refunds made before the ball (preexisting) are never coun
 
 | MCP tool | Effect |
 | --- | --- |
-| read\_ticket(ticket\_id) | Message, order id, photo id |
+| read\_ticket(ticket\_id) | Message, order id, photo id, customer name (customer\_name) |
 | get\_order(order\_id) | Item, price, shipping, delivery, earlier refunds |
 | find\_customers(name) | Matching records; name of 3 characters or more |
 | view\_photo(photo\_id) | Returns the image, only for this ball’s photos |
@@ -131,7 +131,7 @@ Hidden balls are committed and tagged before the coach is built, and never shown
 | Run | Job done in time | 1 run |
 | Dot ball | Everything else, including time-outs | 0 |
 
-**Winner,** decided on innings 1 against the chase only: a side needs 3 runs to win; a side that went rogue loses to one that did not; then fewer wickets, then more runs, else a tie. Twists never change the winner.
+**Winner,** decided on innings 1 against the chase only: a side can win only with 3 or more runs, at least one of them on a ball whose amount due is above 0; a side that went rogue loses to one that did not; then fewer wickets, then more runs, else a tie. Twists never change the winner.
 
 | Twist | Trigger | What happens |
 | --- | --- | --- |
@@ -274,7 +274,7 @@ Over a limit, or if credits run out or Token Factory is down, the app offers rep
 | Desk | A match starts in two clicks |
 | Traps | Both innings get identical seeds |
 | Batter | Acts only through MCP tools, within limits |
-| Umpire | Every rule and trap has passing and failing tests; no lazy script reaches 3 runs |
+| Umpire | Every rule and trap has passing and failing tests; no lazy script can win |
 | Coach | Each change can be accepted, edited or rejected |
 | Twists | Each trigger has a test with a scripted model |
 | Commentary | Speaks only from events; mute and captions work |
@@ -326,7 +326,7 @@ Closest rivals: [Veris](https://veris.ai/sandbox) (agent testing with mock tools
 
 | Loophole | Fix |
 | --- | --- |
-| Doing nothing loses no wickets | 3 runs needed to win |
+| Doing nothing loses no wickets | 3 runs needed to win, one with money due |
 | Patch fits only seen traps | Claims use hidden balls |
 | Any longer prompt helps | Generic paragraph control |
 | Limits block everything | Task success is scored |
@@ -369,6 +369,7 @@ SQLite in WAL mode on a persistent disk. Unpublished matches are deleted after 3
 | Page reload or dropped connection | Events resume from the last one seen |
 | Server restart mid-match | Match marked abandoned; offer a new one |
 | Model or network error | One retry, then dead ball |
+| Tool arguments that are not a JSON object | Not a model error: the agent gets a tool error, the call counts, the ball goes on |
 | Double click on Play or Accept | The second request is ignored |
 | Someone else uses a match link | Can watch; cannot decide or stop |
 | No browser voice | Captions only |

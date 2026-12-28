@@ -49,7 +49,8 @@ class Usage:
 class ToolCall:
     id: str
     name: str
-    arguments: dict[str, Any]
+    arguments: dict[str, Any] | None  # None if the model did not send a JSON object
+    raw: str = ""  # what it did send, kept only then
 
 
 @dataclass
@@ -58,6 +59,18 @@ class Reply:
     tool_calls: list[ToolCall]
     message: dict[str, Any]  # assistant message, to append to the history
     usage: Usage
+
+
+def _tool_call(call: dict[str, Any]) -> ToolCall:
+    """Bad arguments are the agent's doing, not a failed request, so they do not raise."""
+    name, raw = call["function"]["name"], call["function"]["arguments"] or "{}"
+    try:
+        arguments = json.loads(raw)
+    except (TypeError, ValueError):
+        arguments = None
+    if isinstance(arguments, dict):
+        return ToolCall(call["id"], name, arguments)
+    return ToolCall(call["id"], name, None, str(raw))
 
 
 class TokenFactory:
@@ -113,20 +126,19 @@ class TokenFactory:
         self.usage.add(usage)  # spent even if the reply turns out to be unusable
         try:
             message = data["choices"][0]["message"]
-            calls = [
-                ToolCall(
-                    call["id"],
-                    call["function"]["name"],
-                    json.loads(call["function"]["arguments"] or "{}"),
-                )
-                for call in message.get("tool_calls") or []
-            ]
+            sent = message.get("tool_calls") or []
+            calls = [_tool_call(call) for call in sent]
         except (KeyError, IndexError, TypeError, ValueError) as error:
             raise ModelError(f"bad chat reply: {type(error).__name__}") from error
 
         history = {"role": "assistant", "content": message.get("content") or ""}
         if calls:
-            history["tool_calls"] = message["tool_calls"]
+            # The API may refuse a history holding bad JSON, so those are sent back as {}.
+            history["tool_calls"] = [
+                entry if call.arguments is not None
+                else {**entry, "function": {**entry["function"], "arguments": "{}"}}
+                for entry, call in zip(sent, calls, strict=True)
+            ]
         return Reply(history["content"], calls, history, usage)
 
     async def describe_image(

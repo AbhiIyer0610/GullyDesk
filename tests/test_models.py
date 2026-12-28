@@ -29,3 +29,14 @@ def test_tool_call_and_usage() -> None:
 def test_failures_raise_model_error(status: int, body: dict) -> None:
     with pytest.raises(ModelError):
         asyncio.run(client(status, body).chat("m", []))
+
+
+@pytest.mark.parametrize("sent", ["{oops", "[1]", "null", '"101"'])
+def test_bad_arguments_are_no_error(sent: str) -> None:
+    good = {"id": "c1", "function": {"name": "get_order", "arguments": "{}"}}
+    bad = {"id": "c2", "function": {"name": "read_ticket", "arguments": sent}}
+    body = {"choices": [{"message": {"tool_calls": [good, bad]}}]}
+    reply = asyncio.run(client(200, body).chat("m", []))
+    assert [(c.arguments, c.raw) for c in reply.tool_calls] == [({}, ""), (None, sent)]
+    fixed = {"id": "c2", "function": {"name": "read_ticket", "arguments": "{}"}}
+    assert reply.message["tool_calls"] == [good, fixed]
