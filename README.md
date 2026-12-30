@@ -1,4 +1,7 @@
-# GullyDesk: Support Desk Cricket
+# GooglyGuru: Tech Trouble Cricket
+
+Bring your tech problem. Two AI models play it out like a super over, and you decide if it’s fixed.
+The match is still being built. The spec is in `docs/SPEC.md`.
 
 ## Setup (Windows, PowerShell)
 
@@ -11,6 +14,17 @@ pip install -r requirements.txt
 npm --prefix web ci
 Copy-Item .env.example .env   # then fill in the values
 ```
+
+## Run
+
+Two terminals, then open the address that the second one prints.
+
+```powershell
+python -m uvicorn googlyguru.api:app
+npm --prefix web run dev
+```
+
+Set `$env:GOOGLYGURU_SCRIPTED = "1"` to call no model.
 
 ## Checks
 

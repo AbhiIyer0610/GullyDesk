@@ -1,5 +1,5 @@
-# GullyDesk
-Support desk cricket: an agent is tested with traps in a fake shop.
+# GooglyGuru
+Tech trouble cricket: two AI models play out your tech problem like a super over.
 Spec: docs/SPEC.md. Read only the sections a task names. The spec is final;
 if code and spec disagree, ask.
 

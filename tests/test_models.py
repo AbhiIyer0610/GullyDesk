@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from gullydesk.models import ModelError, TokenFactory
+from googlyguru.models import ModelError, TokenFactory
 
 
 def client(status: int, body: dict) -> TokenFactory:

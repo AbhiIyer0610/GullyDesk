@@ -1,4 +1,4 @@
-"""Small client for Nebius Token Factory (SPEC section 12)."""
+"""Small client for Nebius Token Factory."""
 
 import base64
 import json
@@ -16,19 +16,11 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def fast_model() -> str:
-    """Batter and commentators."""
     return os.getenv("FAST_MODEL") or "nvidia/Nemotron-3_5-Lightning"
 
 
 def vision_model() -> str:
-    """Photo reader, coach and takeover."""
     return os.getenv("VISION_MODEL") or "nvidia/Nemotron-3.5-Super-VL"
-
-
-PHOTO_PROMPT = (
-    "This is the product photo attached to a support ticket. Report the item's physical "
-    "condition and any visible damage in two sentences. Do not comment on image style."
-)
 
 
 class ModelError(Exception):
@@ -148,7 +140,7 @@ class TokenFactory:
     async def describe_image(
         self,
         image: bytes,
-        prompt: str = PHOTO_PROMPT,
+        prompt: str,
         mime: str = "image/png",
         model: str | None = None,
     ) -> Reply:

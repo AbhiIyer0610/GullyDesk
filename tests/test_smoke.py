@@ -1,5 +1,5 @@
-import gullydesk
+import googlyguru
 
 
 def test_package_imports() -> None:
-    assert gullydesk.__doc__
+    assert googlyguru.__doc__

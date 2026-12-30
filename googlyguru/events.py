@@ -1,4 +1,4 @@
-"""One append-only event list per match; it drives the screen (SPEC section 9)."""
+"""One append-only event list per match; it drives the screen."""
 
 import asyncio
 import time

@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gullydesk.models import ModelError, TokenFactory, fast_model, vision_model
+from googlyguru.models import ModelError, TokenFactory, fast_model, vision_model
 
 ORDER_TOOL = {
     "type": "function",
