@@ -1,7 +1,8 @@
 # GooglyGuru: Tech Trouble Cricket
 
 Bring your tech problem. Two AI models play it out like a super over, and you decide if it’s fixed.
-The match is still being built. The spec is in `docs/SPEC.md`.
+One innings can be played; the second over, bowler, umpire and result are still to come.
+The spec is in `docs/SPEC.md`.
 
 ## Setup (Windows, PowerShell)
 

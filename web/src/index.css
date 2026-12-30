@@ -16,8 +16,12 @@
   --font-score: 'Barlow Condensed', 'Arial Narrow', sans-serif;
 }
 
+:root {
+  color-scheme: dark;
+}
+
 body {
-  min-height: 100vh;
+  min-height: 100dvh;
   background:
     radial-gradient(ellipse at 50% -10%, rgb(255 244 214 / 0.16), transparent 60%),
     var(--color-night);

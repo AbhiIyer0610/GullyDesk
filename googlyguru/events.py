@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 EventType = Literal[
-    "match_start", "ball_start", "tool_call", "tool_result", "verdict", "rogue", "innings_end",
-    "coach_proposal", "user_decision", "retry", "takeover", "draw", "match_result",
-    "commentary",
+    "match_start", "toss", "ball_start", "reply", "third_umpire", "curveball", "user_report",
+    "verdict", "timeout", "dead_ball", "innings_end", "rating", "swap", "match_result",
+    "fix_card", "commentary",
 ]
 
 
