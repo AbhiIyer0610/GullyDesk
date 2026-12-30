@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from googlyguru.engine import Match, play
 from googlyguru.events import EventLog
 from googlyguru.models import TokenFactory
-from googlyguru.solver import SOLVERS, ModelSolver, ScriptedSolver
+from googlyguru.solver import SOLVERS, Answer, ModelSolver, ScriptedSolver
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", encoding="utf-8")
 
@@ -62,7 +62,7 @@ def scripted() -> bool:
 
 
 class PacedSolver(ScriptedSolver):
-    async def next(self, messages: list[dict[str, Any]]) -> str:
+    async def next(self, messages: list[dict[str, Any]]) -> Answer:
         await asyncio.sleep(SCRIPT_PACE)
         return await super().next(messages)
 

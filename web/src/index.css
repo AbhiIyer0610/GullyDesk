@@ -14,6 +14,35 @@
   --color-turf: #52c98d;
   --font-sans: 'Barlow', system-ui, sans-serif;
   --font-score: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --animate-bounce-ball: bounce-ball 0.9s ease-in-out infinite;
+  --animate-rattle: rattle 0.8s ease-in-out;
+  --animate-bail-left: bail-left 0.9s ease-out;
+  --animate-bail-right: bail-right 0.9s ease-out;
+  --animate-confetti: confetti 2.4s ease-in forwards;
+  --animate-beam: beam 6s ease-in-out infinite;
+
+  @keyframes bounce-ball {
+    0%, 100% { translate: 0 0; rotate: 0deg; }
+    50% { translate: 0 -10px; rotate: 180deg; }
+  }
+  @keyframes rattle {
+    0%, 100% { translate: 0; }
+    15%, 45%, 75% { translate: -4px; }
+    30%, 60% { translate: 4px; }
+  }
+  @keyframes bail-left {
+    40% { translate: -8px -14px; rotate: -25deg; }
+  }
+  @keyframes bail-right {
+    40% { translate: 8px -18px; rotate: 30deg; }
+  }
+  @keyframes confetti {
+    0% { translate: 0; rotate: 0deg; opacity: 1; }
+    100% { translate: 0 105vh; rotate: 720deg; opacity: 0.6; }
+  }
+  @keyframes beam {
+    50% { opacity: 0.4; }
+  }
 }
 
 :root {
@@ -28,4 +57,19 @@ body {
   background-attachment: fixed;
   color: var(--color-chalk);
   font-family: var(--font-sans);
+}
+
+/* LED scoreboard: a dot grid behind glowing digits. */
+.led {
+  background: radial-gradient(rgb(255 182 39 / 0.14) 1px, transparent 1.5px) 0 0 / 6px 6px, #05091a;
+}
+
+.led-digits {
+  text-shadow: 0 0 10px rgb(255 182 39 / 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
 }

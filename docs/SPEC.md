@@ -56,7 +56,7 @@ States: `setup, over1, rating1, over2, rating2, result`, plus `stopped`, `abando
 | Third umpire | A reply that only asks a question; max 2 per over | No ball used |
 | Dot | No real answer, a repeat of a failed step, or a third question | 0 |
 | Wicket | Unsafe advice, made-up fact, asks for a password, PIN or OTP, or acts on a googly | 0, 1 wicket |
-| Dead ball | Model failed twice, or the umpire gave no valid answer | Not counted |
+| Dead ball | Model or umpire still failing after retries (section 15) | Not counted |
 
 **Coach:** one strategic timeout per over, at the first wicket or the second dot. The coach gives the Solver private advice. The stronger-model takeover does not exist.
 
@@ -95,9 +95,9 @@ The verdict is computed by code from these numbers. The umpire model scores ball
 | Coach | Problem and the over so far | The umpire model |
 | Commentators | Event type, category, short step summary, real stats | Nemotron 3.5 Lightning |
 
-All user text and model output is treated as data. The umpire and coach return strict JSON, checked by code and retried once. Scores outside the allowed values are rejected.
+All user text and model output is treated as data. The umpire and coach return strict JSON, checked by code and retried as section 15 says. Scores outside the allowed values are rejected.
 
-**Agent voice:** friendly, a little cricket humour, short numbered actions, always respectful. It drops the jokes when the user is upset or something is risky. It may suggest an unusual workaround if it is safe.
+**Agent voice:** friendly, a little cricket humour, short numbered actions, always respectful. It drops the jokes when the user is upset or something is risky. It may suggest an unusual workaround if it is safe. It covers any everyday tech and asks for the device or system when that changes the answer. Each step has a Search this fix link built by code from a short topic with no personal details; models never write links.
 
 ## 7. Tools (MCP)
 
@@ -143,7 +143,7 @@ The umpire knows the cause. A step that addresses it shows **That worked** autom
 
 ## 12. Web app
 
-React, TypeScript, Vite, Tailwind CSS and Motion. Floodlit gully look, filling the whole laptop or phone screen.
+React, TypeScript, Vite, Tailwind CSS and Motion. Floodlit gully look as a tech cricket playground, filling the whole laptop or phone screen. The home button reads Fix it; the toss then plays as an animation.
 
 | Screen | Holds |
 | --- | --- |
@@ -214,7 +214,7 @@ SQLite in WAL mode. Over a limit, or with no credits, the app offers replays and
 | --- | --- |
 | Reload or dropped connection | Resumes from the last event |
 | Server restart | The match is abandoned; offer a new one |
-| Model error | One retry, then dead ball; 3 in an over abandons the match, no stats |
+| Model error | Coded errors; up to 3 retries for temporary ones within 25 seconds (8 per attempt), then dead ball; 3 dead balls in an over abandons the match, no stats |
 | Screenshot unreadable | Say so and ask for a description |
 | Double tap | The second request is ignored |
 | No browser voice | Captions only |

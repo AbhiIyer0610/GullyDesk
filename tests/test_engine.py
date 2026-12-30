@@ -5,9 +5,11 @@ import pytest
 from googlyguru import engine
 from googlyguru.engine import Match, play
 from googlyguru.events import Event, EventLog
+from googlyguru.models import ModelError
 from googlyguru.solver import ScriptedSolver
+from googlyguru.solver import scripted_reply as reply
 
-STEPS = [f"1. Step {n}." for n in range(1, 9)]
+STEPS = [reply(f"1. Step {n}.") for n in range(1, 9)]
 ANSWER = ("answer", "Still the same.")
 
 
@@ -61,31 +63,31 @@ def test_second_didnt_work_ends_the_over() -> None:
 
 
 def test_two_questions_use_no_ball_and_a_third_is_a_dot() -> None:
-    replies = ["Question: Which phone?", "Is it on Wi-Fi?", "Question: Since when?", *STEPS]
+    asked = ["Which phone?", "Is it on Wi-Fi?", "Since when?"]
+    replies = [*(reply(q, kind="question") for q in asked), *STEPS]
     events = run(replies, [ANSWER] * 8)
     assert [(e.ball, e.data["text"]) for e in of(events, "third_umpire")] == [
         (1, "Which phone?"),
         (1, "Is it on Wi-Fi?"),
     ]
     balls = of(events, "reply")
-    assert balls[0].data == {"text": "Since when?", "dot": True}
+    assert balls[0].data == {"text": "Since when?", "dot": True, "search": None}
     assert [e.ball for e in balls] == [1, 2, 3, 4, 5, 6]
 
 
 class Failing(ScriptedSolver):
     async def next(self, messages: list) -> str:
-        reply = await super().next(messages)
-        if reply == "fail":
-            raise RuntimeError("model down")
-        return reply
+        answer = await super().next(messages)
+        if answer.text == "fail":
+            raise ModelError("E104")
+        return answer
 
 
 @pytest.mark.parametrize(
     "replies, dead, reason",
-    [(["fail", *STEPS], 0, "fixed"), (["fail"] * 2 + STEPS, 1, "fixed"),
-     (["fail"] * 6, 3, "errors")],
+    [([reply("fail"), *STEPS], 1, "fixed"), ([reply("fail")] * 6, 3, "errors")],
 )
-def test_one_retry_then_dead_ball(replies: list[str], dead: int, reason: str) -> None:
+def test_a_failed_call_is_a_dead_ball(replies: list[str], dead: int, reason: str) -> None:
     async def go() -> list[Event]:
         match = Match(EventLog("m"), "No Wi-Fi.")
         task = asyncio.create_task(play(match, lambda name: Failing(replies)))
@@ -97,6 +99,8 @@ def test_one_retry_then_dead_ball(replies: list[str], dead: int, reason: str) ->
 
     events = asyncio.run(go())
     assert len(of(events, "dead_ball")) == dead
+    assert all("E1" not in e.data["message"] for e in of(events, "dead_ball"))
+    assert all(e.ball == 1 for e in of(events, "dead_ball") + of(events, "reply"))
     assert of(events, "innings_end")[0].data == {"reason": reason}
 
 
@@ -109,3 +113,12 @@ def test_no_reply_abandons_the_match(monkeypatch: pytest.MonkeyPatch) -> None:
         return match.log.events
 
     assert asyncio.run(go())[-1].data == {"reason": "abandoned"}
+
+
+def test_a_step_carries_a_search_link_built_from_its_topic() -> None:
+    events = run([reply("1. Restart it.", "router restart")], [("fixed", "")])
+    assert of(events, "reply")[0].data == {
+        "text": "Restart it.",
+        "dot": False,
+        "search": "https://duckduckgo.com/?q=router+restart",
+    }

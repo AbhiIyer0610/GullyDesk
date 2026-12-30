@@ -1,7 +1,10 @@
 import { motion } from 'motion/react'
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Ball, Celebration, Stumps } from './Art.tsx'
 import { ADVICE, Brand, Scripted } from './Brand.tsx'
+import { Commentators } from './Commentators.tsx'
+import { Toss } from './Toss.tsx'
 import type { EndReason, MatchEvent, ReplyKind } from './types.ts'
 import { RATED, useMatch } from './useMatch.ts'
 
@@ -26,6 +29,13 @@ export function Match({ scripted }: { scripted: boolean }) {
   )
   const { events, send } = useMatch(id, lost)
   const newest = useRef<HTMLDivElement>(null)
+  // Only a match just started from home plays the toss; a reload does not.
+  const location = useLocation()
+  const tossing = (location.state as { toss?: boolean } | null)?.toss === true
+  const tossed = useCallback(
+    () => void navigate(location.pathname, { replace: true, state: null }),
+    [navigate, location.pathname],
+  )
 
   useEffect(() => {
     newest.current?.scrollIntoView({ block: 'end' })
@@ -45,7 +55,9 @@ export function Match({ scripted }: { scripted: boolean }) {
 
   return (
     <main className="flex h-dvh w-full flex-col">
-      <header className="flex items-center justify-between gap-3 px-4 py-2 lg:px-8">
+      {tossing && <Toss solver={solver} done={tossed} />}
+      {!tossing && end?.data.reason === 'fixed' && <Celebration />}
+      <header className="flex items-center justify-between gap-3 bg-night/95 px-4 py-2 lg:px-8">
         <Link to="/">
           <Brand className="text-3xl" />
         </Link>
@@ -60,16 +72,18 @@ export function Match({ scripted }: { scripted: boolean }) {
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <aside
           aria-label="Scoreboard"
-          className="border-y-2 border-chalk/30 px-4 py-2 lg:w-80 lg:overflow-y-auto lg:border-y-0 lg:border-r-2 lg:px-8 lg:py-4"
+          className="border-y-2 border-chalk/30 bg-night/90 px-4 py-2 lg:w-80 lg:overflow-y-auto lg:border-y-0 lg:border-r-2 lg:px-8 lg:py-4"
         >
           <p className="font-score text-2xl uppercase">
-            {solver ? `${solver} won the toss and solves` : 'Tossing…'}
+            {solver && !tossing ? `${solver} won the toss and solves` : 'Tossing…'}
           </p>
-          <dl className="flex justify-between gap-3 lg:mt-4 lg:flex-col">
+          <dl className="led flex justify-between gap-3 rounded-lg border-2 border-chalk/20 px-3 py-1 lg:mt-4 lg:flex-col lg:py-3">
             {score.map(([label, value]) => (
               <div key={label} className="flex items-baseline gap-2 lg:justify-between">
                 <dt className="text-sm text-chalk-dim">{label}</dt>
-                <dd className="font-score text-2xl text-amber lg:text-5xl">{value}</dd>
+                <dd className="led-digits font-score text-2xl text-amber tabular-nums lg:text-5xl">
+                  {value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -81,7 +95,8 @@ export function Match({ scripted }: { scripted: boolean }) {
         </aside>
 
         <section className="flex min-h-0 flex-1 flex-col">
-          <div aria-live="polite" className="flex-1 space-y-3 overflow-y-auto p-4 lg:px-8">
+          <div className="relative flex min-h-0 flex-1 flex-col">
+          <div aria-live="polite" className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto p-4 pb-28 lg:px-8">
             {problem && <Bubble mine text={problem} />}
             {events.map((event) => (
               <Entry
@@ -91,7 +106,9 @@ export function Match({ scripted }: { scripted: boolean }) {
                 pending={event === last}
               />
             ))}
-            <div ref={newest} />
+            <div ref={newest} className="scroll-mb-28" />
+          </div>
+          {!tossing && <Commentators events={events} />}
           </div>
 
           <div className="space-y-2 border-t-2 border-chalk/30 bg-pitch/60 p-3 lg:px-8">
@@ -131,15 +148,55 @@ function Bubble({ text, mine }: { text: string; mine?: boolean }) {
   )
 }
 
-function Card({ title, colour, text }: { title: string; colour: string; text: string }) {
+const WAITING = ['is taking guard', 'is reading the pitch', 'is marking the run-up', 'is setting the field']
+
+function Waiting({ ball, solver }: { ball: number | null; solver: string }) {
+  const [step, setStep] = useState(0)
+
+  useEffect(() => {
+    const timer = setInterval(() => setStep((n) => n + 1), 2500)
+    return () => clearInterval(timer)
+  }, [])
+
+  return (
+    <div className="flex items-center gap-3 py-2 text-chalk-dim">
+      <Ball className="animate-bounce-ball size-7" />
+      <p>
+        Ball {ball}: {solver} {WAITING[step % WAITING.length]}…
+      </p>
+    </div>
+  )
+}
+
+function Card(props: { title: string; colour: string; text: string; search?: string | null }) {
+  const { title, colour, text, search } = props
   return (
     <motion.article
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      className={`max-w-3xl rounded-lg border-l-4 bg-pitch p-4 break-words ${colour}`}
+      className={`relative max-w-3xl rounded-lg border-l-4 bg-pitch p-4 break-words ${colour}`}
     >
+      <motion.span
+        aria-hidden
+        className="absolute top-2 right-2"
+        initial={{ x: '40vw', y: -60, rotate: 720 }}
+        animate={{ x: 0, y: [-60, 24, 0], rotate: 0 }}
+        transition={{ duration: 0.7 }}
+      >
+        <Ball className="size-7" />
+      </motion.span>
       <h2 className="font-score text-xl text-amber uppercase">{title}</h2>
       <p className="whitespace-pre-wrap">{text}</p>
+      {search && (
+        <a
+          href={search}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-block text-sm text-turf underline focus-visible:outline-2 focus-visible:outline-amber"
+        >
+          Search this fix ↗
+        </a>
+      )}
     </motion.article>
   )
 }
@@ -148,31 +205,42 @@ function Entry(props: { event: MatchEvent; solver: string; pending: boolean }) {
   const { event, solver, pending } = props
   switch (event.type) {
     case 'ball_start':
-      return pending ? (
-        <p className="animate-pulse text-chalk-dim">
-          Ball {event.ball}: {solver} is taking guard…
-        </p>
-      ) : null
+      return pending ? <Waiting ball={event.ball} solver={solver} /> : null
     case 'reply':
       return (
         <Card
           title={`Ball ${event.ball}${event.data.dot ? ' · Dot' : ''}`}
           colour="border-ball"
           text={event.data.text}
+          search={event.data.search}
         />
       )
     case 'third_umpire':
       return <Card title="Third umpire" colour="border-amber" text={event.data.text} />
     case 'dead_ball':
-      return <Card title="Dead ball" colour="border-chalk-dim" text="No answer came. Not counted." />
+      return <Card title="Dead ball" colour="border-chalk-dim" text={`${event.data.message} It does not use up a ball.`} />
     case 'user_report': {
       const { kind, text } = event.data
       const tag = { answer: '', didnt_work: 'Didn’t work. ', fixed: 'It’s fixed. ' }[kind]
-      return <Bubble mine text={`${tag}${text}`.trim()} />
+      const bubble = <Bubble mine text={`${tag}${text}`.trim()} />
+      if (kind !== 'didnt_work') return bubble
+      return (
+        <div className="flex items-end justify-between gap-3">
+          <Stumps />
+          <div className="flex min-w-0 flex-1 justify-end">{bubble}</div>
+        </div>
+      )
     }
     case 'innings_end':
       return (
-        <p className="font-score text-3xl text-turf uppercase">{ENDINGS[event.data.reason]}</p>
+        <motion.p
+          initial={event.data.reason === 'fixed' ? { scale: 0.4 } : false}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', bounce: 0.6 }}
+          className="font-score text-3xl text-turf uppercase"
+        >
+          {ENDINGS[event.data.reason]}
+        </motion.p>
       )
     default:
       return null

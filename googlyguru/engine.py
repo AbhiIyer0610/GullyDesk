@@ -1,13 +1,13 @@
 """One innings: toss, up to six balls, then the rating (SPEC section 3)."""
 
 import asyncio
-import logging
 import random
-import re
 from collections.abc import Callable
 from typing import Any, Literal
 
 from googlyguru.events import EventLog
+from googlyguru.models import ModelError
+from googlyguru.search import no_links, search_url, tidy
 from googlyguru.solver import SOLVERS, SYSTEM_PROMPT, Solver
 
 BALLS = 6
@@ -43,25 +43,6 @@ class Match:
             self.waiting = None
 
 
-def question_in(text: str) -> str | None:
-    """The question, if the reply only asks one."""
-    bare = text.lstrip("*# ")
-    if bare.lower().startswith("question:"):
-        return bare[len("question:") :].strip("* \n")
-    if text.endswith("?") and not re.search(r"(?m)^\s*\d+[.)]", text):
-        return text
-    return None
-
-
-async def _next(solver: Solver, messages: list[dict[str, Any]]) -> str | None:
-    for _ in range(2):
-        try:
-            return await solver.next(messages)
-        except Exception:  # any failure gets one more try
-            logging.getLogger(__name__).warning("solver failed", exc_info=True)
-    return None
-
-
 async def play(
     match: Match,
     solver_for: Callable[[str], Solver],
@@ -83,23 +64,26 @@ async def play(
     try:
         while True:
             log.emit("ball_start", {}, 1, ball)
-            text = await _next(solver, messages)
-            if text is None:
+            try:
+                answer = await solver.next(messages)
+            except ModelError as error:  # already retried and logged
                 dead += 1
-                log.emit("dead_ball", {}, 1, ball)
+                log.emit("dead_ball", {"message": error.plain}, 1, ball)
                 if dead == MAX_DEAD_BALLS:
                     return end("errors")
                 continue
 
-            question = question_in(text)
-            third_umpire = question is not None and questions < MAX_QUESTIONS
+            asked = answer.kind == "question"
+            third_umpire = asked and questions < MAX_QUESTIONS
             if third_umpire:
                 questions += 1
-                log.emit("third_umpire", {"text": question}, 1, ball)
+                log.emit("third_umpire", {"text": no_links(answer.text)}, 1, ball)
             else:
-                log.emit("reply", {"text": question or text, "dot": question is not None}, 1, ball)
+                shown = no_links(answer.text if asked else tidy(answer.text))
+                search = None if asked else search_url(answer.search, shown)
+                log.emit("reply", {"text": shown, "dot": asked, "search": search}, 1, ball)
 
-            kind, said = await match.ask("question" if question is not None else "step")
+            kind, said = await match.ask("question" if asked else "step")
             log.emit("user_report", {"kind": kind, "text": said}, 1, ball)
             if kind == "fixed":
                 end("fixed")
@@ -111,7 +95,7 @@ async def play(
                     break
                 said = f"That didn't work. {said}".strip()
             messages += [
-                {"role": "assistant", "content": text},
+                {"role": "assistant", "content": answer.as_json()},
                 {"role": "user", "content": said},
             ]
             if not third_umpire:

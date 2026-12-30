@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { Ground } from './Art.tsx'
 import { Match } from './Match.tsx'
 import { Pavilion } from './Pavilion.tsx'
 
@@ -18,6 +19,7 @@ function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <Ground />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Pavilion scripted={scripted} />} />
