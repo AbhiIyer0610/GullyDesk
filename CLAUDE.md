@@ -14,6 +14,7 @@ if code and spec disagree, ask.
 - Never read or print .env. No secrets in code, logs or commits.
 - Tests use scripted models, never the network.
 - Do the task, run its checks, report in 5 lines or fewer. Do not commit.
+- Every change in behaviour must be visible in the web UI. Reuse the theme tokens.
 
 ## Commands
 pytest -q

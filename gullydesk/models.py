@@ -2,6 +2,7 @@
 
 import base64
 import json
+import logging
 import os
 from dataclasses import dataclass
 from typing import Any, Self
@@ -9,6 +10,9 @@ from typing import Any, Self
 import httpx
 
 BASE_URL = "https://api.tokenfactory.nebius.com/v1"
+
+# The MCP server turns on INFO logging, which would print a line for every model request.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def fast_model() -> str:

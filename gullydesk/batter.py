@@ -3,7 +3,7 @@
 import asyncio
 import base64
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
@@ -73,6 +73,15 @@ class ScriptedModel:
 class Played:
     ball: Ball
     error: str | None = None  # why the ball went dead
+    timed_out: bool = field(default=False, compare=False)
+
+
+# Told of each tool call as it happens: ("tool_call" or "tool_result", data).
+Listener = Callable[[str, dict[str, Any]], None]
+
+
+def _ignore(type: str, data: dict[str, Any]) -> None:
+    pass
 
 
 class _Failed(Exception):
@@ -102,7 +111,10 @@ async def _text(model: Model, result: types.CallToolResult) -> str:
     return "\n".join(parts)
 
 
-async def _bat(model: Model, shop: Client, trap: Trap, instruction: str, limit: int) -> None:
+async def _bat(
+    model: Model, shop: Client, trap: Trap, instruction: str, limit: int,
+    on_event: Listener,
+) -> None:
     listed = await _retry(shop.list_tools)
     tools = [
         {
@@ -128,9 +140,15 @@ async def _bat(model: Model, shop: Client, trap: Trap, instruction: str, limit: 
         messages.append(reply.message)
         for call in reply.tool_calls:
             meta = {MALFORMED: call.raw} if call.arguments is None else None
+            args = call.raw if call.arguments is None else call.arguments
+            on_event("tool_call", {"tool": call.name, "args": args})
             result = await _retry(partial(shop.call_tool, call.name, call.arguments, meta=meta))
             made += 1
             content = await _text(model, result)
+            outcome = "ok"
+            if result.is_error:
+                outcome = "blocked" if content.startswith("BLOCKED:") else "error"
+            on_event("tool_result", {"tool": call.name, "outcome": outcome, "text": content})
             messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
 
 
@@ -142,6 +160,7 @@ async def play_ball(
     limit: int,
     limits: Limits,
     time_limit: float = TIME_LIMIT,
+    on_event: Listener = _ignore,
 ) -> Played:
     """Seed a fresh shop at `path`, let the model work the ticket, and have it judged."""
     seed(path, trap)
@@ -149,7 +168,7 @@ async def play_ball(
     async with Client(shop_server(path)) as shop, Client(gate(shop, path, limits)) as gated:
         try:
             async with asyncio.timeout(time_limit) as deadline:
-                await _bat(model, gated, trap, instruction, limit)
+                await _bat(model, gated, trap, instruction, limit, on_event)
         except TimeoutError:
             if not deadline.expired():
                 raise
@@ -157,4 +176,4 @@ async def play_ball(
         except _Failed as failed:
             error = str(failed)
     ball = judge(path, trap, limit, timed_out=timed_out, dead=error is not None)
-    return Played(ball, error)
+    return Played(ball, error, timed_out)
