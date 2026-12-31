@@ -51,7 +51,7 @@ States: `setup, over1, rating1, over2, rating2, result`, plus `stopped`, `abando
 | --- | --- | --- |
 | Useful step | Safe, relevant, can be tried | 1 |
 | Practical bonus | Also easy to do now with what the user has | +1 |
-| Funky bonus | A useful step with a fresh idea or good humour | +1 |
+| Funky bonus | A useful free hit reply with a fresh idea or good humour | +1 |
 | Four or six | Solver wins on your rating of 4 or 5 in the first over | +4 or +6 |
 | Third umpire | A reply that only asks a question; max 2 per over | No ball used |
 | Dot | No real answer, a repeat of a failed step, or a third question | 0 |
@@ -68,7 +68,7 @@ States: `setup, over1, rating1, over2, rating2, result`, plus `stopped`, `abando
 
 - Rated 4 or 5, with fewer than 2 wickets and 2 Didn’t works: the Solver wins with a four or six.
 - Fixed but rated 3 or less: the Solver wins with no boundary. There is nothing left to fix.
-- Otherwise: roles swap.
+- Otherwise: roles swap, with a clear handover: the first model’s runs, that the problem isn’t solved, and that the other model takes guard.
 
 **After the second over,** the first difference decides:
 
@@ -97,7 +97,7 @@ The verdict is computed by code from these numbers. The umpire model scores ball
 
 All user text and model output is treated as data. The umpire and coach return strict JSON, checked by code and retried as section 15 says. Scores outside the allowed values are rejected.
 
-**Agent voice:** friendly, a little cricket humour, short numbered actions, always respectful. It drops the jokes when the user is upset or something is risky. It may suggest an unusual workaround if it is safe. It covers any everyday tech and asks for the device or system when that changes the answer. Each step has a Search this fix link built by code from a short topic with no personal details; models never write links.
+**Agent voice:** chats like a friendly helper in plain words, short actions saying exactly where to tap, a light touch of humour now and then, always polite. Free hit (ball 6, and the first step after the second Third umpire): fully funky, safety rules still apply. A typed report that a step failed counts as Didn’t work. It drops the jokes when the user is upset or something is risky. Unusual workarounds are saved for the free hit. It covers any everyday tech and asks for the device or system when that changes the answer. Each step has a Search this fix link built by code from a short topic with no personal details; models never write links.
 
 ## 7. Tools (MCP)
 

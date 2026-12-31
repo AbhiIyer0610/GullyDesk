@@ -8,7 +8,7 @@ from typing import Any, Literal
 from googlyguru.events import EventLog
 from googlyguru.models import ModelError
 from googlyguru.search import no_links, search_url, tidy
-from googlyguru.solver import SOLVERS, SYSTEM_PROMPT, Solver
+from googlyguru.solver import FREE_HIT, SOLVERS, SYSTEM_PROMPT, Solver
 
 BALLS = 6
 MAX_QUESTIONS = 2
@@ -61,11 +61,17 @@ async def play(
         {"role": "user", "content": f"My problem:\n{match.problem}"},
     ]
     ball, questions, didnt_work, dead = 1, 0, 0, 0
+    free_hit_due = False  # set by the second Third umpire, used up by the next step
+    step_open = False  # the last step has not yet counted as Didn't work
     try:
         while True:
             log.emit("ball_start", {}, 1, ball)
+            free_hit = ball == BALLS or free_hit_due
+            asking = messages
+            if free_hit:
+                asking = [{**messages[0], "content": SYSTEM_PROMPT + FREE_HIT}, *messages[1:]]
             try:
-                answer = await solver.next(messages)
+                answer = await solver.next(asking)
             except ModelError as error:  # already retried and logged
                 dead += 1
                 log.emit("dead_ball", {"message": error.plain}, 1, ball)
@@ -73,15 +79,32 @@ async def play(
                     return end("errors")
                 continue
 
+            # A typed report of failure, as read by the Solver. Code counts it, once per step.
+            counted = {}
+            if answer.last_step_failed and step_open:
+                step_open = False
+                didnt_work += 1
+                counted = {"counted": True}
+                if didnt_work == MAX_DIDNT_WORK:
+                    log.emit("innings_end", {"reason": "didnt_work", **counted}, 1)
+                    break
+
             asked = answer.kind == "question"
             third_umpire = asked and questions < MAX_QUESTIONS
             if third_umpire:
                 questions += 1
-                log.emit("third_umpire", {"text": no_links(answer.text)}, 1, ball)
+                free_hit_due = free_hit_due or questions == MAX_QUESTIONS
+                data = {"text": no_links(answer.text), **counted}
+                log.emit("third_umpire", data, 1, ball)
             else:
                 shown = no_links(answer.text if asked else tidy(answer.text))
                 search = None if asked else search_url(answer.search, shown)
-                log.emit("reply", {"text": shown, "dot": asked, "search": search}, 1, ball)
+                data = {"text": shown, "dot": asked, "search": search, **counted}
+                if not asked:
+                    if free_hit and not answer.serious:
+                        data["free_hit"] = True
+                    free_hit_due, step_open = False, True
+                log.emit("reply", data, 1, ball)
 
             kind, said = await match.ask("question" if asked else "step")
             log.emit("user_report", {"kind": kind, "text": said}, 1, ball)
@@ -89,6 +112,7 @@ async def play(
                 end("fixed")
                 break
             if kind == "didnt_work":
+                step_open = False
                 didnt_work += 1
                 if didnt_work == MAX_DIDNT_WORK:
                     end("didnt_work")

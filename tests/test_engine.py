@@ -122,3 +122,35 @@ def test_a_step_carries_a_search_link_built_from_its_topic() -> None:
         "dot": False,
         "search": "https://duckduckgo.com/?q=router+restart",
     }
+
+
+def hits(events: list[Event]) -> list[int]:
+    return [e.ball for e in of(events, "reply") if e.data.get("free_hit")]
+
+
+def test_ball_six_and_the_step_after_the_second_third_umpire_are_free_hits() -> None:
+    q = reply("Which phone?", kind="question")
+    events = run([STEPS[0], q, q, q, *STEPS[1:]], [ANSWER] * 8)
+    assert hits(events) == [3, 6]  # the third question is a dot, so the next step gets it
+
+
+def test_a_serious_reply_is_never_a_free_hit() -> None:
+    q = reply("Which phone?", kind="question")
+    calm = reply("Unplug it now.", serious=True)
+    assert hits(run([q, q, calm, *STEPS], [ANSWER] * 8)) == [6]
+
+
+def test_a_typed_failure_counts_once_per_step() -> None:
+    failed = reply("Try this.", last_step_failed=True)
+    asked = reply("Which light?", kind="question", last_step_failed=True)
+    events = run([failed, asked, failed, failed], [ANSWER] * 4)
+    # No step yet, then step 1 once despite two reports, then step 2 ends the over.
+    assert [e.type for e in events if e.data.get("counted")] == ["third_umpire", "innings_end"]
+    assert of(events, "innings_end")[0].data == {"reason": "didnt_work", "counted": True}
+
+
+def test_a_tapped_failure_is_not_counted_again_from_the_reply() -> None:
+    failed = reply("Try this.", last_step_failed=True)
+    events = run([STEPS[0], failed, *STEPS], [("didnt_work", ""), ("fixed", "")])
+    assert not any(e.data.get("counted") for e in events)
+    assert of(events, "innings_end")[0].data == {"reason": "fixed"}

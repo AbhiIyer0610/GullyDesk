@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Ball, Celebration, Stumps } from './Art.tsx'
 import { ADVICE, Brand, Scripted } from './Brand.tsx'
@@ -49,7 +49,7 @@ export function Match({ scripted }: { scripted: boolean }) {
   const balls = events.findLast((event) => event.ball !== null)?.ball ?? 0
   const score = [
     ['Ball', `${balls}/6`],
-    ['Didn’t work', `${reports.filter((e) => e.data.kind === 'didnt_work').length}/2`],
+    ['Didn’t work', `${reports.filter((e) => e.data.kind === 'didnt_work').length + events.filter(counted).length}/2`],
     ['Third umpire', `${events.filter((e) => e.type === 'third_umpire').length}/2`],
   ]
 
@@ -99,12 +99,12 @@ export function Match({ scripted }: { scripted: boolean }) {
           <div aria-live="polite" className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto p-4 pb-28 lg:px-8">
             {problem && <Bubble mine text={problem} />}
             {events.map((event) => (
-              <Entry
-                key={event.seq}
-                event={event}
-                solver={solver ?? 'The Solver'}
-                pending={event === last}
-              />
+              <Fragment key={event.seq}>
+                {counted(event) && (
+                  <Note text="What you typed counts as Didn’t work." />
+                )}
+                <Entry event={event} solver={solver ?? 'The Solver'} pending={event === last} />
+              </Fragment>
             ))}
             <div ref={newest} className="scroll-mb-28" />
           </div>
@@ -135,6 +135,20 @@ export function Match({ scripted }: { scripted: boolean }) {
         </section>
       </div>
     </main>
+  )
+}
+
+/** True if the Solver read the message just before as a step that failed. */
+function counted(event: MatchEvent) {
+  return 'counted' in event.data && event.data.counted === true
+}
+
+function Note({ text }: { text: string }) {
+  return (
+    <div className="flex items-end gap-3">
+      <Stumps />
+      <p className="text-sm text-amber">{text}</p>
+    </div>
   )
 }
 
@@ -209,8 +223,8 @@ function Entry(props: { event: MatchEvent; solver: string; pending: boolean }) {
     case 'reply':
       return (
         <Card
-          title={`Ball ${event.ball}${event.data.dot ? ' · Dot' : ''}`}
-          colour="border-ball"
+          title={`${event.data.free_hit ? 'Free hit · ' : ''}Ball ${event.ball}${event.data.dot ? ' · Dot' : ''}`}
+          colour={event.data.free_hit ? 'border-amber ring-2 ring-amber' : 'border-ball'}
           text={event.data.text}
           search={event.data.search}
         />
