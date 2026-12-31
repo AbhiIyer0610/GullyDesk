@@ -1,6 +1,11 @@
 export type EndReason = 'fixed' | 'balls' | 'didnt_work' | 'stopped' | 'abandoned' | 'errors'
 export type ReplyKind = 'answer' | 'didnt_work' | 'fixed'
 
+export type Speaker = 'sunny' | 'mikey'
+export type Moment =
+  | 'toss' | 'step' | 'free_hit' | 'question' | 'dot'
+  | 'didnt_work' | 'dead_ball' | 'fixed' | 'balls' | 'out'
+
 type Envelope = { seq: number; ball: number | null }
 
 export type MatchEvent = Envelope &
@@ -14,4 +19,5 @@ export type MatchEvent = Envelope &
     | { type: 'user_report'; data: { kind: ReplyKind; text: string } }
     | { type: 'innings_end'; data: { reason: EndReason; counted?: true } }
     | { type: 'rating'; data: { stars: number } }
+    | { type: 'commentary'; data: { about: number; kind: Moment; first: Speaker; sunny: string; mikey: string } }
   )

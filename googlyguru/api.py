@@ -20,6 +20,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
+from googlyguru.commentary import Commentary, live_writer
 from googlyguru.engine import Match, play
 from googlyguru.events import EventLog
 from googlyguru.models import TokenFactory
@@ -69,15 +70,23 @@ class PacedSolver(ScriptedSolver):
 
 async def _run(match: Match, use_script: bool) -> None:
     log = match.log
+    commentary: Commentary | None = None
     try:
         if use_script:
+            commentary = Commentary(log)
             await play(match, lambda name: PacedSolver())
+            await commentary.finish()
         else:
             async with TokenFactory() as client:
+                commentary = Commentary(log, live_writer(client))
                 await play(match, lambda name: ModelSolver(client, SOLVERS[name]()))
+                await commentary.finish()
     except Exception:
         logging.getLogger(__name__).exception("match %s failed", log.match_id)
         log.emit("innings_end", {"reason": "errors"}, 1)
+    finally:
+        if commentary:
+            commentary.cancel()
     log.close()
 
 

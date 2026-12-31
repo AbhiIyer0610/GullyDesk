@@ -52,12 +52,15 @@ def test_an_innings_from_problem_to_rating(client: TestClient) -> None:
     assert send(client, match_id, "reply", "step", kind="fixed")
     assert send(client, match_id, "rating", "rating", stars=5)
     events = read(client, match_id)
-    assert [e["type"] for e in events] == [
+    spoken = [e["data"]["kind"] for e in events if e["type"] == "commentary"]
+    assert sorted(spoken) == ["fixed", "question", "step", "toss"]
+    assert [e["type"] for e in events if e["type"] != "commentary"] == [
         "match_start", "toss", "ball_start", "third_umpire", "user_report",
         "ball_start", "reply", "user_report", "innings_end", "rating",
     ]
     assert "nvidia" not in json.dumps(events)
-    assert [e["seq"] for e in read(client, match_id, after=8)] == [9, 10]
+    last = len(events)
+    assert [e["seq"] for e in read(client, match_id, after=last - 2)] == [last - 1, last]
 
 
 def test_stop(client: TestClient) -> None:

@@ -3,7 +3,7 @@ import { type FormEvent, Fragment, useCallback, useEffect, useRef, useState } fr
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Ball, Celebration, Stumps } from './Art.tsx'
 import { ADVICE, Brand, Scripted } from './Brand.tsx'
-import { Commentators } from './Commentators.tsx'
+import { Caption, Commentators, useMute } from './Commentators.tsx'
 import { Toss } from './Toss.tsx'
 import type { EndReason, MatchEvent, ReplyKind } from './types.ts'
 import { RATED, useMatch } from './useMatch.ts'
@@ -41,7 +41,9 @@ export function Match({ scripted }: { scripted: boolean }) {
     newest.current?.scrollIntoView({ block: 'end' })
   }, [events.length])
 
-  const last = events.at(-1)
+  const [muted, toggleMuted] = useMute()
+  // The game's own events: commentary arrives on the side and changes no state.
+  const last = events.findLast((event) => event.type !== 'commentary')
   const problem = events.find((event) => event.type === 'match_start')?.data.problem
   const solver = events.find((event) => event.type === 'toss')?.data.solver
   const end = events.find((event) => event.type === 'innings_end')
@@ -62,6 +64,13 @@ export function Match({ scripted }: { scripted: boolean }) {
           <Brand className="text-3xl" />
         </Link>
         {scripted && <Scripted />}
+        <button
+          onClick={toggleMuted}
+          aria-pressed={muted}
+          className={`${BUTTON} ml-auto border border-chalk/40`}
+        >
+          {muted ? 'Unmute' : 'Mute'}
+        </button>
         {last && !end && (
           <button onClick={() => void send('stop')} className={`${BUTTON} border border-chalk/40`}>
             Stop
@@ -108,7 +117,7 @@ export function Match({ scripted }: { scripted: boolean }) {
             ))}
             <div ref={newest} className="scroll-mb-28" />
           </div>
-          {!tossing && <Commentators events={events} />}
+          {!tossing && <Commentators events={events} muted={muted} />}
           </div>
 
           <div className="space-y-2 border-t-2 border-chalk/30 bg-pitch/60 p-3 lg:px-8">
@@ -256,6 +265,8 @@ function Entry(props: { event: MatchEvent; solver: string; pending: boolean }) {
           {ENDINGS[event.data.reason]}
         </motion.p>
       )
+    case 'commentary':
+      return <Caption line={event.data} />
     default:
       return null
   }

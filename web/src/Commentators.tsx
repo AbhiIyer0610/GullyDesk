@@ -1,85 +1,131 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import type { MatchEvent } from './types.ts'
+import type { MatchEvent, Moment, Speaker } from './types.ts'
 
-type Lines = [sunny: string[], mikey: string[]]
+type Line = Extract<MatchEvent, { type: 'commentary' }>['data']
 
-// Stock lines: no model, no claims about how good either model is.
-const LINES = {
-  toss: [
-    ['The coin has spoken. Let us have a tidy over.', 'Calm heads, one step at a time.'],
-    ['Here we go! Pads on!', 'What a toss! I am already on my feet!'],
-  ],
-  reply: [
-    ['A new step. Try it gently and tell us.', 'No rush. Read it once, then have a go.'],
-    ['In comes the ball!', 'Ooh, fresh delivery! Give it a whack!'],
-  ],
-  third_umpire: [
-    ['A good question saves a wasted ball.', 'Checking upstairs first. Sensible.'],
-    ['Third umpire! The suspense!', 'Hold the crowd, we need details!'],
-  ],
-  didnt_work: [
-    ['That one missed. It still tells us something.', 'Cross it off and carry on.'],
-    ['Oh, the stumps are shaking!', 'Rattled! Come on, next ball!'],
-  ],
-  fixed: [
-    ['Lovely. Note what worked for next time.', 'Well played. That is a job done.'],
-    ['FIXED! Somebody light the fireworks!', 'What a finish! The gully goes wild!'],
-  ],
-  dead_ball: [
-    ['Nothing came through. That one is not counted.', 'A quiet ball. We go again.'],
-    ['Where did it go?!', 'My microphone works, promise!'],
-  ],
-} satisfies Record<string, Lines>
+const NAMES: Record<Speaker, string> = { sunny: 'Sunny.ai', mikey: 'Mikey.ai' }
+const COLOURS: Record<Speaker, string> = { sunny: 'text-turf', mikey: 'text-amber' }
+// Stock browser voices, told apart by which voice, pitch and speed.
+const VOICES: Record<Speaker, { pick: number; pitch: number; rate: number }> = {
+  sunny: { pick: 0, pitch: 0.85, rate: 0.95 },
+  mikey: { pick: 1, pitch: 1.35, rate: 1.15 },
+}
+const BIG: Moment[] = ['free_hit', 'didnt_work', 'fixed', 'balls', 'out']
 
-function cue(event: MatchEvent): keyof typeof LINES | undefined {
-  if (event.type === 'user_report') {
-    return event.data.kind === 'answer' ? undefined : event.data.kind
-  }
-  return event.type in LINES ? (event.type as keyof typeof LINES) : undefined
+function order(line: Line): Speaker[] {
+  return line.first === 'sunny' ? ['sunny', 'mikey'] : ['mikey', 'sunny']
 }
 
-export function Commentators({ events }: { events: MatchEvent[] }) {
-  const event = events.findLast(cue)
+export function useMute() {
+  const [muted, setMuted] = useState(() => localStorage.getItem('muted') === '1')
+  function toggle() {
+    localStorage.setItem('muted', muted ? '0' : '1')
+    setMuted(!muted)
+  }
+  return [muted, toggle] as const
+}
+
+/** With no browser voice, or before the first tap, there are captions only. */
+function speak(line: Line) {
+  if (!('speechSynthesis' in window) || !navigator.userActivation?.hasBeenActive) return
+  const english = speechSynthesis.getVoices().filter((voice) => voice.lang.startsWith('en'))
+  speechSynthesis.cancel()
+  for (const speaker of order(line)) {
+    const { pick, pitch, rate } = VOICES[speaker]
+    const said = new SpeechSynthesisUtterance(line[speaker])
+    said.lang = 'en'
+    if (english.length) said.voice = english[pick % english.length]
+    said.pitch = pitch
+    said.rate = rate
+    speechSynthesis.speak(said)
+  }
+}
+
+/** The lines as they stay in the match feed. */
+export function Caption({ line }: { line: Line }) {
+  return (
+    <div className="max-w-3xl space-y-1 border-l-2 border-chalk/20 pl-3 text-sm text-chalk-dim">
+      {order(line).map((speaker) => (
+        <p key={speaker}>
+          <strong className={COLOURS[speaker]}>{NAMES[speaker]}:</strong> {line[speaker]}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+/** The two commentators bursting in from the sides with the newest lines. */
+export function Commentators({ events, muted }: { events: MatchEvent[]; muted: boolean }) {
+  // Lines can arrive out of order, so take the one about the newest event.
+  const event = events
+    .filter((e) => e.type === 'commentary')
+    .reduce<Extract<MatchEvent, { type: 'commentary' }> | undefined>(
+      (newest, e) => (!newest || e.data.about > newest.data.about ? e : newest),
+      undefined,
+    )
   const over = events.findLast((e) => e.type === 'innings_end')?.data.reason
   const quiet = over === 'stopped' || over === 'abandoned' || over === 'errors'
   const [gone, setGone] = useState(0)
+  const line = event?.data
+  const big = line !== undefined && BIG.includes(line.kind)
 
   useEffect(() => {
     if (!event) return
-    const timer = setTimeout(() => setGone(event.seq), 5000)
+    const timer = setTimeout(() => setGone(event.seq), BIG.includes(event.data.kind) ? 9000 : 7000)
     return () => clearTimeout(timer)
   }, [event])
 
-  const key = event && cue(event)
-  const show = event && key && !quiet && gone !== event.seq
+  useEffect(() => {
+    if (!line || muted || quiet) return
+    speak(line)
+    return () => window.speechSynthesis?.cancel()
+  }, [line, muted, quiet])
+
+  const show = event && !quiet && gone !== event.seq
 
   return (
+    // Hidden from screen readers: the same lines are captions in the feed.
     <div
-      aria-live="polite"
-      className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end overflow-hidden justify-between gap-3 p-2 lg:px-6"
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 overflow-hidden p-2 lg:px-6"
     >
-      {['Sunny.ai', 'Mikey.ai'].map((name, i) => (
-        <div key={name} className="w-1/2 max-w-64">
-        <AnimatePresence mode="wait">
-          {show && (
-            <motion.p
-              key={event.seq}
-              initial={{ opacity: 0, x: i ? 80 : -80, scale: 0.8 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.15 } }}
-              transition={{ type: 'spring', delay: i * 0.3 }}
-              className={`rounded-2xl border-2 bg-night px-3 py-2 text-sm shadow-lg ${i ? 'rounded-br-none border-amber' : 'rounded-bl-none border-turf'}`}
-            >
-              <strong className={`block font-score text-lg uppercase ${i ? 'text-amber' : 'text-turf'}`}>
-                {name}
-              </strong>
-              {LINES[key][i][event.seq % LINES[key][i].length]}
-            </motion.p>
-          )}
-        </AnimatePresence>
-        </div>
-      ))}
+      <AnimatePresence>
+        {show && big && (
+          <motion.div
+            key={event.seq}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-[radial-gradient(ellipse_at_0%_100%,rgb(82_201_141/0.35),transparent_55%),radial-gradient(ellipse_at_100%_100%,rgb(255_182_39/0.35),transparent_55%)]"
+          />
+        )}
+      </AnimatePresence>
+      {(['sunny', 'mikey'] as const).map((speaker) => {
+        const right = speaker === 'mikey'
+        const second = line?.first !== speaker
+        return (
+          <div key={speaker} className={`relative w-1/2 ${big ? 'max-w-sm' : 'max-w-64'}`}>
+            <AnimatePresence mode="wait">
+              {show && line && (
+                <motion.p
+                  key={event.seq}
+                  initial={{ opacity: 0, x: (right ? 1 : -1) * (big ? 320 : 80), y: big ? 80 : 30, scale: big ? 0.3 : 0.8 }}
+                  animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, transition: { duration: 0.15 } }}
+                  transition={{ type: 'spring', bounce: big ? 0.65 : 0.3, delay: second ? 0.45 : 0 }}
+                  className={`rounded-2xl border-2 bg-night px-3 py-2 shadow-lg ${big ? 'text-base lg:text-lg' : 'text-sm'} ${right ? 'rounded-br-none border-amber' : 'rounded-bl-none border-turf'}`}
+                >
+                  <strong className={`block font-score uppercase ${big ? 'text-2xl' : 'text-lg'} ${COLOURS[speaker]}`}>
+                    {NAMES[speaker]}
+                  </strong>
+                  {line[speaker]}
+                </motion.p>
+              )}
+            </AnimatePresence>
+          </div>
+        )
+      })}
     </div>
   )
 }

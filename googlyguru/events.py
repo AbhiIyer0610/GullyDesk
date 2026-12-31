@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -29,6 +29,7 @@ class EventLog:
         self.match_id = match_id
         self.events: list[Event] = []
         self.closed = False
+        self.listener: Callable[[Event], None] | None = None
         self._changed = asyncio.Event()
 
     def emit(
@@ -41,6 +42,8 @@ class EventLog:
         seq = len(self.events) + 1
         self.events.append(Event(seq, time.time(), self.match_id, type, innings, ball, data))
         self._wake()
+        if self.listener:
+            self.listener(self.events[-1])
 
     def close(self) -> None:
         """No more events will come."""

@@ -95,11 +95,15 @@ async def play(
                 questions += 1
                 free_hit_due = free_hit_due or questions == MAX_QUESTIONS
                 data = {"text": no_links(answer.text), **counted}
+                if answer.serious:
+                    data["serious"] = True
                 log.emit("third_umpire", data, 1, ball)
             else:
                 shown = no_links(answer.text if asked else tidy(answer.text))
                 search = None if asked else search_url(answer.search, shown)
                 data = {"text": shown, "dot": asked, "search": search, **counted}
+                if answer.serious:
+                    data["serious"] = True
                 if not asked:
                     if free_hit and not answer.serious:
                         data["free_hit"] = True
