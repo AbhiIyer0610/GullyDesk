@@ -214,7 +214,10 @@ SQLite in WAL mode. Over a limit, or with no credits, the app offers replays and
 | --- | --- |
 | Reload or dropped connection | Resumes from the last event |
 | Server restart | The match is abandoned; offer a new one |
-| Model error | Coded errors; up to 3 retries for temporary ones within 25 seconds (8 per attempt), then dead ball; 3 dead balls in an over abandons the match, no stats |
+| Model error | Coded errors; up to 3 retries for temporary ones, within 25 seconds in all. An attempt gets 5 seconds for the Solver and 8 for the umpire and other calls |
+| Solver reply with an unknown key | Every instruction belongs in `text`. Any other key, such as an `actions` list, is E107 and retried |
+| Solver ball still failing | Drinks break: a “Drinks break, still thinking” card with Try again, which resends the same request, so nothing is retyped. No ball used and commentators react. The 15 minute idle limit applies. Drinks breaks never abandon the match |
+| Umpire call still failing | That reply is not scored and uses no ball. It never abandons the match |
 | Screenshot unreadable | Say so and ask for a description |
 | Double tap | The second request is ignored |
 | No browser voice | Captions only |

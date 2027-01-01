@@ -10,6 +10,7 @@ from googlyguru.engine import Match, play
 from googlyguru.events import Event, EventLog
 from googlyguru.models import ModelError, TokenFactory
 from googlyguru.solver import SYSTEM_PROMPT, ModelSolver, parse_answer, scripted_reply
+from googlyguru.umpire import ScriptedUmpire
 
 THOUGHT = "Okay, the user says Wi-Fi is down. I should think about what to try first, maybe"
 GOOD = scripted_reply("Restart the router.", "router restart")
@@ -32,7 +33,7 @@ def fake(*choices: tuple[str, str]) -> tuple[TokenFactory, list[dict]]:
 def play_until_fixed(client: TokenFactory) -> list[Event]:
     async def go() -> list[Event]:
         match = Match(EventLog("m"), "No Wi-Fi.")
-        task = asyncio.create_task(play(match, lambda name: ModelSolver(client, "m")))
+        task = asyncio.create_task(play(match, lambda name: ModelSolver(client, "m"), ScriptedUmpire()))
         while not task.done():
             await asyncio.sleep(0)
             if match.waiting:
@@ -55,6 +56,7 @@ def play_until_fixed(client: TokenFactory) -> list[Event]:
         (scripted_reply("Hi", kind="thought"), "stop"),
         (scripted_reply("  "), "stop"),
         (json.dumps({"kind": "step", "text": "Hi"}), "stop"),
+        (json.dumps({**json.loads(GOOD), "actions": ["Unplug it."]}), "stop"),
         (scripted_reply("You are the Solver, so restart."), "stop"),
         (scripted_reply(SYSTEM_PROMPT.splitlines()[-1]), "stop"),
     ],
@@ -63,12 +65,24 @@ def test_a_bad_reply_is_never_shown(content: str, finish: str) -> None:
     client, sent = fake(*[(content, finish)] * 4, (GOOD, "stop"))
     events = play_until_fixed(client)
     types = [e.type for e in events]
-    assert len(sent) == 5  # three retries, then a dead ball, then the same ball again
+    assert len(sent) == 5  # three retries, then a drinks break, then Try again
+    assert sent[4] == sent[0]
     assert types.count("dead_ball") == 1
     assert [(e.ball, e.data["text"]) for e in events if e.type == "reply"] == [
         (1, "Restart the router.")
     ]
     assert "the user says" not in json.dumps([e.data for e in events])
+
+
+def test_an_actions_list_is_retried_not_dropped() -> None:
+    extra = json.dumps({**json.loads(GOOD), "actions": ["Unplug it."]})
+    with pytest.raises(ModelError) as error:
+        parse_answer(extra)
+    assert error.value.code == "E107"
+    client, sent = fake((extra, "stop"), (GOOD, "stop"))
+    assert "dead_ball" not in [e.type for e in play_until_fixed(client)]
+    assert len(sent) == 2
+    assert 'every instruction inside "text"' in sent[0]["messages"][0]["content"]
 
 
 def test_a_retry_can_save_the_ball() -> None:

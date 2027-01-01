@@ -8,9 +8,10 @@ from typing import Any
 import httpx
 import pytest
 
-from googlyguru import models
+from googlyguru import models, solver
 from googlyguru.models import ModelError, TokenFactory
-from googlyguru.solver import read_reply, scripted_reply
+from googlyguru.solver import ModelSolver, read_reply, scripted_reply
+from googlyguru.umpire import Case, ModelUmpire
 
 GOOD = scripted_reply("Restart it.", "router restart")
 Handler = Callable[[httpx.Request], Any]
@@ -152,3 +153,25 @@ def test_the_total_time_stops_retries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(models, "MIN_ATTEMPT", 0.15)  # 0.1 s is left after the second attempt
     error, attempts, _ = call(hang)
     assert (error.code, len(attempts)) == ("E101", 2)
+
+
+def test_the_solver_gets_less_time_per_attempt_than_the_umpire(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert (solver.ATTEMPT_TIMEOUT, models.ATTEMPT_TIMEOUT, models.TOTAL_TIMEOUT) == (5, 8, 25)
+    limits: list[float] = []
+    timeout = asyncio.timeout
+
+    def noting(seconds: float) -> asyncio.Timeout:
+        limits.append(seconds)
+        return timeout(seconds)
+
+    monkeypatch.setattr(models.asyncio, "timeout", noting)
+    ruled = '{"call": "dot", "practical": false, "funky": false, "reason": "Nothing to try."}'
+    for content, ask in (
+        (GOOD, lambda client: ModelSolver(client, "m").next([])),
+        (ruled, lambda client: ModelUmpire(client).judge(Case("p", [], "step", "r", False))),
+    ):
+        client = TokenFactory("k", httpx.MockTransport(answering(body=chat_body(content))))
+        asyncio.run(ask(client))
+    assert limits == [5, 8]

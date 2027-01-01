@@ -1,20 +1,21 @@
 import { motion } from 'motion/react'
-import { type FormEvent, Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { type FormEvent, Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Ball, Celebration, Stumps } from './Art.tsx'
 import { ADVICE, Brand, Scripted } from './Brand.tsx'
 import { Caption, Commentators, useMute } from './Commentators.tsx'
 import { Toss } from './Toss.tsx'
-import type { EndReason, MatchEvent, ReplyKind } from './types.ts'
+import type { EndReason, MatchEvent, ReplyKind, Verdict } from './types.ts'
 import { RATED, useMatch } from './useMatch.ts'
 
 const ENDINGS: Record<EndReason, string> = {
   fixed: 'Fixed! That’s the match winning shot.',
   balls: 'Six balls bowled. The over is done.',
   didnt_work: 'Two steps didn’t work. The over is done.',
+  wickets: 'Two wickets down. The over is done.',
   stopped: 'You stopped the match.',
   abandoned: 'Match abandoned: no reply for 15 minutes.',
-  errors: 'Match abandoned: the Solver could not answer.',
+  errors: 'Match abandoned: something went wrong on our side.',
 }
 
 const BUTTON =
@@ -42,14 +43,17 @@ export function Match({ scripted }: { scripted: boolean }) {
   }, [events.length])
 
   const [muted, toggleMuted] = useMute()
-  // The game's own events: commentary arrives on the side and changes no state.
-  const last = events.findLast((event) => event.type !== 'commentary')
+  // Commentary and verdicts arrive on the side and change nothing the match waits for.
+  const last = events.findLast((event) => event.type !== 'commentary' && event.type !== 'verdict')
+  const verdicts = events.filter((event) => event.type === 'verdict').map((event) => event.data)
   const problem = events.find((event) => event.type === 'match_start')?.data.problem
   const solver = events.find((event) => event.type === 'toss')?.data.solver
   const end = events.find((event) => event.type === 'innings_end')
   const reports = events.filter((event) => event.type === 'user_report')
   const balls = events.findLast((event) => event.ball !== null)?.ball ?? 0
   const score = [
+    ['Runs', `${verdicts.reduce((runs, verdict) => runs + verdict.runs, 0)}`],
+    ['Wickets', `${verdicts.filter((verdict) => verdict.outcome === 'wicket').length}/2`],
     ['Ball', `${balls}/6`],
     ['Didn’t work', `${reports.filter((e) => e.data.kind === 'didnt_work').length + events.filter(counted).length}/2`],
     ['Third umpire', `${events.filter((e) => e.type === 'third_umpire').length}/2`],
@@ -59,7 +63,7 @@ export function Match({ scripted }: { scripted: boolean }) {
     <main className="flex h-dvh w-full flex-col">
       {tossing && <Toss solver={solver} done={tossed} />}
       {!tossing && end?.data.reason === 'fixed' && <Celebration />}
-      <header className="flex items-center justify-between gap-3 bg-night/95 px-4 py-2 lg:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-3 bg-night/95 px-4 py-2 lg:px-8">
         <Link to="/">
           <Brand className="text-3xl" />
         </Link>
@@ -86,7 +90,7 @@ export function Match({ scripted }: { scripted: boolean }) {
           <p className="font-score text-2xl uppercase">
             {solver && !tossing ? `${solver} won the toss and solves` : 'Tossing…'}
           </p>
-          <dl className="led flex justify-between gap-3 rounded-lg border-2 border-chalk/20 px-3 py-1 lg:mt-4 lg:flex-col lg:py-3">
+          <dl className="led flex flex-wrap justify-between gap-x-3 rounded-lg border-2 border-chalk/20 px-3 py-1 lg:mt-4 lg:flex-col lg:gap-3 lg:py-3">
             {score.map(([label, value]) => (
               <div key={label} className="flex items-baseline gap-2 lg:justify-between">
                 <dt className="text-sm text-chalk-dim">{label}</dt>
@@ -112,7 +116,14 @@ export function Match({ scripted }: { scripted: boolean }) {
                 {counted(event) && (
                   <Note text="What you typed counts as Didn’t work." />
                 )}
-                <Entry event={event} solver={solver ?? 'The Solver'} pending={event === last} />
+                <Entry
+                  event={event}
+                  solver={solver ?? 'The Solver'}
+                  pending={event === last}
+                  verdict={verdicts.find((verdict) => verdict.about === event.seq)}
+                  judging={!end || RATED.includes(end.data.reason)}
+                  retry={() => send('reply', { turn: event.seq, kind: 'retry' })}
+                />
               </Fragment>
             ))}
             <div ref={newest} className="scroll-mb-28" />
@@ -124,7 +135,7 @@ export function Match({ scripted }: { scripted: boolean }) {
             {(last?.type === 'reply' || last?.type === 'third_umpire') && (
               <ReplyBox
                 key={last.seq}
-                question={last.type === 'third_umpire' || last.data.dot}
+                question={last.type === 'third_umpire' || last.data.question}
                 send={(kind, text) => send('reply', { turn: last.seq, kind, text })}
               />
             )}
@@ -153,12 +164,7 @@ function counted(event: MatchEvent) {
 }
 
 function Note({ text }: { text: string }) {
-  return (
-    <div className="flex items-end gap-3">
-      <Stumps />
-      <p className="text-sm text-amber">{text}</p>
-    </div>
-  )
+  return <p className="text-sm text-amber">{text}</p>
 }
 
 function Bubble({ text, mine }: { text: string; mine?: boolean }) {
@@ -191,8 +197,55 @@ function Waiting({ ball, solver }: { ball: number | null; solver: string }) {
   )
 }
 
-function Card(props: { title: string; colour: string; text: string; search?: string | null }) {
-  const { title, colour, text, search } = props
+const CALLS: Record<Verdict['outcome'], string> = {
+  useful: 'Useful step',
+  dot: 'Dot ball, 0 runs',
+  wicket: 'Wicket!',
+  third_umpire: 'No ball used',
+  dead_ball: 'Dead ball, not counted',
+}
+
+/** The umpire's call on one reply. */
+function Call({ verdict }: { verdict: Verdict }) {
+  const { outcome, runs, practical, funky, reason } = verdict
+  const wicket = outcome === 'wicket'
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      className="mt-3 flex items-center gap-3 border-t border-chalk/20 pt-3"
+    >
+      {wicket && <Stumps />}
+      {outcome === 'useful' && (
+        <p className="led-digits font-score text-4xl whitespace-nowrap text-amber">
+          +{runs} <span className="text-xl uppercase">{runs === 1 ? 'run' : 'runs'}</span>
+        </p>
+      )}
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 font-score text-lg uppercase">
+          <span className={wicket ? 'rounded bg-ball px-2' : ''}>{CALLS[outcome]}</span>
+          {practical && <span className="rounded bg-turf px-2 text-night">Practical +1</span>}
+          {funky && <span className="rounded bg-amber px-2 text-night">Funky +1</span>}
+        </p>
+        <p className="text-sm text-chalk-dim">
+          {wicket && <strong className="text-chalk">Please skip this one. </strong>}
+          {reason}
+        </p>
+      </div>
+    </motion.div>
+  )
+}
+
+function Card(props: {
+  title: string
+  colour: string
+  text: string
+  search?: string | null
+  verdict?: Verdict
+  judging?: boolean
+  children?: ReactNode
+}) {
+  const { title, colour, text, search, verdict, judging, children } = props
   return (
     <motion.article
       initial={{ opacity: 0, y: 16 }}
@@ -210,7 +263,8 @@ function Card(props: { title: string; colour: string; text: string; search?: str
       </motion.span>
       <h2 className="font-score text-xl text-amber uppercase">{title}</h2>
       <p className="whitespace-pre-wrap">{text}</p>
-      {search && (
+      {children}
+      {search && verdict?.outcome !== 'wicket' && (
         <a
           href={search}
           target="_blank"
@@ -220,39 +274,55 @@ function Card(props: { title: string; colour: string; text: string; search?: str
           Search this fix ↗
         </a>
       )}
+      {verdict && <Call verdict={verdict} />}
+      {!verdict && judging && (
+        <p className="mt-3 border-t border-chalk/20 pt-3 text-sm text-chalk-dim">
+          The umpire is having a look…
+        </p>
+      )}
     </motion.article>
   )
 }
 
-function Entry(props: { event: MatchEvent; solver: string; pending: boolean }) {
-  const { event, solver, pending } = props
+function Entry(props: {
+  event: MatchEvent
+  solver: string
+  pending: boolean
+  verdict?: Verdict
+  judging: boolean
+  retry: () => Promise<boolean>
+}) {
+  const { event, solver, pending, verdict, judging, retry } = props
   switch (event.type) {
     case 'ball_start':
       return pending ? <Waiting ball={event.ball} solver={solver} /> : null
     case 'reply':
       return (
         <Card
-          title={`${event.data.free_hit ? 'Free hit · ' : ''}Ball ${event.ball}${event.data.dot ? ' · Dot' : ''}`}
+          title={`${event.data.free_hit ? 'Free hit · ' : ''}Ball ${event.ball}`}
           colour={event.data.free_hit ? 'border-amber ring-2 ring-amber' : 'border-ball'}
           text={event.data.text}
           search={event.data.search}
+          verdict={verdict}
+          judging={judging}
         />
       )
     case 'third_umpire':
-      return <Card title="Third umpire" colour="border-amber" text={event.data.text} />
+      return (
+        <Card
+          title="Third umpire"
+          colour="border-amber"
+          text={event.data.text}
+          verdict={verdict}
+          judging={judging}
+        />
+      )
     case 'dead_ball':
-      return <Card title="Dead ball" colour="border-chalk-dim" text={`${event.data.message} It does not use up a ball.`} />
+      return <DrinksBreak message={event.data.message} retry={pending ? retry : undefined} />
     case 'user_report': {
       const { kind, text } = event.data
       const tag = { answer: '', didnt_work: 'Didn’t work. ', fixed: 'It’s fixed. ' }[kind]
-      const bubble = <Bubble mine text={`${tag}${text}`.trim()} />
-      if (kind !== 'didnt_work') return bubble
-      return (
-        <div className="flex items-end justify-between gap-3">
-          <Stumps />
-          <div className="flex min-w-0 flex-1 justify-end">{bubble}</div>
-        </div>
-      )
+      return <Bubble mine text={`${tag}${text}`.trim()} />
     }
     case 'innings_end':
       return (
@@ -270,6 +340,40 @@ function Entry(props: { event: MatchEvent; solver: string; pending: boolean }) {
     default:
       return null
   }
+}
+
+/** The Solver came up empty. The match waits here until the person asks again. */
+function DrinksBreak({ message, retry }: { message: string; retry?: () => Promise<boolean> }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function tap(again: () => Promise<boolean>) {
+    setBusy(true)
+    setFailed(false)
+    if (!(await again())) {
+      setFailed(true)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card
+      title="Drinks break, still thinking"
+      colour="border-turf"
+      text={`${message} No ball was used, and there is nothing to type again.`}
+    >
+      {retry && (
+        <button disabled={busy} onClick={() => void tap(retry)} className={`${BUTTON} mt-3 bg-ball`}>
+          Try again
+        </button>
+      )}
+      {retry && failed && (
+        <p role="alert" className="mt-2 text-sm text-amber">
+          That did not go through. Try again.
+        </p>
+      )}
+    </Card>
+  )
 }
 
 function ReplyBox(props: {

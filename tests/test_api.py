@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from googlyguru import api
+from googlyguru.models import ModelError
 
 
 @pytest.fixture(autouse=True)
@@ -54,13 +55,40 @@ def test_an_innings_from_problem_to_rating(client: TestClient) -> None:
     events = read(client, match_id)
     spoken = [e["data"]["kind"] for e in events if e["type"] == "commentary"]
     assert sorted(spoken) == ["fixed", "question", "step", "toss"]
-    assert [e["type"] for e in events if e["type"] != "commentary"] == [
+    rulings = [e["data"] for e in events if e["type"] == "verdict"]
+    assert [(r["outcome"], r["runs"]) for r in rulings] == [("third_umpire", 0), ("useful", 2)]
+    assert [e["type"] for e in events if e["type"] not in ("commentary", "verdict")] == [
         "match_start", "toss", "ball_start", "third_umpire", "user_report",
         "ball_start", "reply", "user_report", "innings_end", "rating",
     ]
     assert "nvidia" not in json.dumps(events)
     last = len(events)
     assert [e["seq"] for e in read(client, match_id, after=last - 2)] == [last - 1, last]
+
+
+def test_try_again_after_a_drinks_break(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Stumbling(api.PacedSolver):
+        failed = False
+
+        async def next(self, messages: list) -> api.Answer:
+            if not self.failed:
+                self.failed = True
+                raise ModelError("E101")
+            return await super().next(messages)
+
+    monkeypatch.setattr(api, "PacedSolver", Stumbling)
+    match_id = start(client)
+    assert not send(client, match_id, "reply", "retry", kind="fixed")
+    turn = api.games[match_id].match.turn
+    assert send(client, match_id, "reply", "retry", kind="retry")
+    again = {"turn": turn, "kind": "retry"}
+    assert client.post(f"/api/matches/{match_id}/reply", json=again).json() == {"accepted": False}
+    assert send(client, match_id, "reply", "question", kind="fixed")
+    assert send(client, match_id, "rating", "rating", stars=4)
+    events = read(client, match_id)
+    assert "drinks" in [e["data"]["kind"] for e in events if e["type"] == "commentary"]
 
 
 def test_stop(client: TestClient) -> None:

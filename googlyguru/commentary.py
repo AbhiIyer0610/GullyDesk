@@ -37,11 +37,14 @@ MOMENTS = {
     "free_hit": "Free hit: the Solver is trying something bold and unusual.",
     "question": "The Solver asked a question. It goes to the third umpire.",
     "dot": "Dot ball: the Solver gave no real step.",
-    "didnt_work": "Wicket moment: the last step did not work.",
+    "didnt_work": "The last step did not work. The chase goes on.",
+    "wicket": "Wicket! The umpire ruled the Solver's last step out.",
     "dead_ball": "Dead ball: nothing came through, and it is not counted.",
+    "drinks": "Drinks break: the Solver is still thinking. No ball is used.",
     "fixed": "The problem is fixed. The over ends in triumph.",
     "balls": "All six balls are bowled. The over ends.",
     "out": "A second step did not work. The Solver's over is finished.",
+    "all_out": "A second wicket has fallen. The Solver's over is finished.",
 }
 
 # Sunny first, Mikey second. Each pair is used at most once in a match.
@@ -79,14 +82,24 @@ STOCK: dict[str, list[tuple[str, str]]] = {
         ("Another dot. Morse code, perhaps.", "It spells DRAMA! I checked!"),
     ],
     "didnt_work": [
-        ("Not that one, then. Science marches on.", "THE STUMPS! Flying like unsaved files!"),
+        ("Not that one, then. Science marches on.", "MARCH FASTER! My nerves are on two percent!"),
         ("A miss. The bug has good footwork.", "That bug is DANCING! Somebody stop it!"),
-        ("Cross it off. Lists love that.", "Bails everywhere! Call a bail-iff!"),
+        ("Cross it off. Lists love that.", "I've RIPPED the list! Bring another list!"),
+    ],
+    "wicket": [
+        ("And that is out. The stumps saw it coming.", "THE STUMPS! Flying like unsaved files!"),
+        ("Bowled. A brief but memorable stay.", "Bails everywhere! Call a bail-iff!"),
     ],
     "dead_ball": [
         ("Silence. My favourite commentator.", "Rude! Somebody check the cables!"),
         ("That ball went to voicemail.", "LEAVE A MESSAGE AFTER THE BEEP! BEEEP!"),
         ("Lost in transit. Like my socks.", "SOCKS! The mystery deepens!"),
+    ],
+    "drinks": [
+        ("Drinks break. The Solver is thinking very hard.", "HYDRATE THAT BRAIN! Bring the big bottle!"),
+        ("A pause for refreshment. How civilised.", "CIVILISED?! I've spilled squash on the console!"),
+        ("Still thinking. I respect the commitment.", "THINK HARDER! I'll fan the server with a towel!"),
+        ("The drinks trolley, again. Lovely trolley.", "LOOK AT THOSE WHEELS! What a trolley!"),
     ],
     "fixed": [
         ("Fixed. I shall permit myself one eyebrow.", "ONE EYEBROW?! I'M DOING CARTWHEELS! GLORIOUS!"),
@@ -95,7 +108,10 @@ STOCK: dict[str, list[tuple[str, str]]] = {
         ("Six balls, over done. Arithmetic holds.", "What an OVER! I need a lie down and a reboot!"),
     ],
     "out": [
-        ("Two misses. That's the over, politely.", "CURTAINS! The stumps need therapy!"),
+        ("Two misses. That's the over, politely.", "CURTAINS! Somebody hug the router!"),
+    ],
+    "all_out": [
+        ("Two wickets. Tidy up the furniture, please.", "TIMBER! The stumps need therapy!"),
     ],
 }
 
@@ -109,20 +125,28 @@ def moment(events: list[Event], event: Event) -> str | None:
     if data.get("serious"):
         return None  # no jokes when the person is upset or something is risky
     match event.type:
-        case "toss" | "dead_ball":
-            return event.type
+        case "toss":
+            return "toss"
+        case "dead_ball":
+            return "drinks"
         case "third_umpire":
             return "didnt_work" if data.get("counted") else "question"
         case "reply":
             if data.get("counted"):
                 return "didnt_work"
-            return "dot" if data["dot"] else "free_hit" if data.get("free_hit") else "step"
+            if data["question"]:
+                return None  # the verdict speaks for it
+            return "free_hit" if data.get("free_hit") else "step"
+        case "verdict" if data["outcome"] in ("dot", "wicket", "dead_ball"):
+            # Once the over has ended, the ending speaks for it.
+            ended = any(e.type == "innings_end" for e in events)
+            return None if ended else data["outcome"]
         case "user_report" if data["kind"] == "didnt_work":
             # If it ended the over, the ending speaks for it.
             ended = event.seq < len(events) and events[event.seq].type == "innings_end"
             return None if ended else "didnt_work"
         case "innings_end":
-            return {"fixed": "fixed", "balls": "balls", "didnt_work": "out"}.get(data["reason"])
+            return {"fixed": "fixed", "balls": "balls", "didnt_work": "out", "wickets": "all_out"}.get(data["reason"])
     return None
 
 

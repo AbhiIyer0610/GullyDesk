@@ -11,7 +11,7 @@ const VOICES: Record<Speaker, { pick: number; pitch: number; rate: number }> = {
   sunny: { pick: 0, pitch: 0.85, rate: 0.95 },
   mikey: { pick: 1, pitch: 1.35, rate: 1.15 },
 }
-const BIG: Moment[] = ['free_hit', 'didnt_work', 'fixed', 'balls', 'out']
+const BIG: Moment[] = ['free_hit', 'wicket', 'fixed', 'balls', 'out', 'all_out']
 
 function order(line: Line): Speaker[] {
   return line.first === 'sunny' ? ['sunny', 'mikey'] : ['mikey', 'sunny']

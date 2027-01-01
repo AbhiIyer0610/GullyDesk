@@ -25,6 +25,7 @@ from googlyguru.engine import Match, play
 from googlyguru.events import EventLog
 from googlyguru.models import TokenFactory
 from googlyguru.solver import SOLVERS, Answer, ModelSolver, ScriptedSolver
+from googlyguru.umpire import Case, ModelUmpire, Ruling, ScriptedUmpire
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", encoding="utf-8")
 
@@ -38,7 +39,7 @@ class NewMatch(BaseModel):
 
 class NewReply(BaseModel):
     turn: int
-    kind: Literal["answer", "didnt_work", "fixed"]
+    kind: Literal["answer", "didnt_work", "fixed", "retry"]
     text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
 
 
@@ -68,18 +69,26 @@ class PacedSolver(ScriptedSolver):
         return await super().next(messages)
 
 
+class PacedUmpire(ScriptedUmpire):
+    async def judge(self, case: Case) -> Ruling:
+        await asyncio.sleep(SCRIPT_PACE)
+        return await super().judge(case)
+
+
 async def _run(match: Match, use_script: bool) -> None:
     log = match.log
     commentary: Commentary | None = None
     try:
         if use_script:
             commentary = Commentary(log)
-            await play(match, lambda name: PacedSolver())
+            await play(match, lambda name: PacedSolver(), PacedUmpire())
             await commentary.finish()
         else:
             async with TokenFactory() as client:
                 commentary = Commentary(log, live_writer(client))
-                await play(match, lambda name: ModelSolver(client, SOLVERS[name]()))
+                await play(
+                    match, lambda name: ModelSolver(client, SOLVERS[name]()), ModelUmpire(client)
+                )
                 await commentary.finish()
     except Exception:
         logging.getLogger(__name__).exception("match %s failed", log.match_id)
@@ -128,7 +137,11 @@ Owned = Annotated[Game, Depends(owned)]
 @app.post("/api/matches/{match_id}/reply")
 async def reply(new: NewReply, game: Owned) -> dict[str, bool]:
     waiting = game.match.waiting
-    allowed = {"step": ("answer", "didnt_work", "fixed"), "question": ("answer", "fixed")}
+    allowed = {
+        "step": ("answer", "didnt_work", "fixed"),
+        "question": ("answer", "fixed"),
+        "retry": ("retry",),
+    }
     if new.kind == "answer" and not new.text:
         raise HTTPException(422, "Type an answer first.")
     if new.kind not in allowed.get(waiting or "", ()):

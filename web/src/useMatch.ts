@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { MatchEvent } from './types.ts'
 
 /** Ends after which there is something to rate. */
-export const RATED = ['fixed', 'balls', 'didnt_work']
+export const RATED = ['fixed', 'balls', 'didnt_work', 'wickets']
 
 export function useMatch(matchId: string, onLost: () => void) {
   const [events, setEvents] = useState<MatchEvent[]>([])

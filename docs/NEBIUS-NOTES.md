@@ -31,3 +31,7 @@ something happens; write only what was seen.
 - 31 Dec 2026, `scripts/check_replies.py`, thinking off, 5 problems on Lightning and Super VL:
   10 of 10 replies passed, all finish_reason `stop` with no reasoning returned. About 410 prompt and
   37 to 89 completion tokens, 0.4 to 1.4 seconds each.
+- 1 Jan 2027, umpire on `openai/gpt-oss-120b`, `reasoning_effort: low` (accepted), JSON mode: first run
+  12 of 13 verdicts right, 0.4 to 7.8 seconds each (the first four took 1.8 to 7.8). After one prompt
+  fix, 20 of 20, 0.5 to 1.1 seconds. About 600 to 640 prompt and 56 to 156 completion tokens, all
+  finish_reason `stop`. It reasons even with `enable_thinking: false`; that is dropped, never shown.

@@ -10,7 +10,7 @@ from googlyguru.events import Event, EventLog
 from googlyguru.models import ModelError
 from googlyguru.search import search_url
 
-STEP = {"text": "Restart it.", "dot": False, "search": search_url("restart phone", "Restart it.")}
+STEP = {"text": "Restart it.", "question": False, "search": search_url("restart phone", "Restart it.")}
 
 
 def hear(events: list[tuple[str, dict]], write: Writer | None = None) -> list[Event]:
@@ -70,11 +70,19 @@ def test_which_moments_get_a_line() -> None:
     said = hear([
         ("reply", {**STEP, "serious": True}),
         ("reply", {**STEP, "free_hit": True}),
+        ("verdict", {"outcome": "useful"}),
+        ("verdict", {"outcome": "wicket", "serious": True}),
         ("user_report", {"kind": "didnt_work", "text": ""}),
         ("innings_end", {"reason": "didnt_work"}),
         ("innings_end", {"reason": "stopped"}),
     ])
     assert [e.data["kind"] for e in said] == ["free_hit", "out"]
+    said = hear([("verdict", {"outcome": o}) for o in ("dot", "wicket", "dead_ball")])
+    assert [e.data["kind"] for e in said] == ["dot", "wicket", "dead_ball"]
+    (said,) = hear([("dead_ball", {"message": "No clear answer came through."})])
+    assert said.data["kind"] == "drinks"
+    said = hear([("verdict", {"outcome": "wicket"}), ("innings_end", {"reason": "wickets"})])
+    assert [e.data["kind"] for e in said] == ["all_out"]
 
 
 def test_unusable_lines_are_rejected() -> None:

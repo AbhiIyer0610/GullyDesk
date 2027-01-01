@@ -32,6 +32,10 @@ def vision_model() -> str:
     return os.getenv("VISION_MODEL") or "nvidia/Nemotron-3.5-Super-VL"
 
 
+def umpire_model() -> str:
+    return os.getenv("UMPIRE_MODEL") or "openai/gpt-oss-120b"
+
+
 RETRIES = 3
 BACKOFF = (0.5, 1.0, 2.0)  # seconds before each retry, unless the server says how long
 ATTEMPT_TIMEOUT = 8.0
@@ -200,8 +204,10 @@ class TokenFactory:
         tools: list[dict[str, Any]] | None = None,
         max_tokens: int = 1024,
         response_format: dict[str, str] | None = None,
+        reasoning_effort: str | None = None,
         read: Callable[[Reply], Any] | None = None,
         seen: Callable[[Reply], None] | None = None,
+        attempt_timeout: float | None = None,
     ) -> Any:
         """One model call, retried as its errors allow.
 
@@ -218,6 +224,8 @@ class TokenFactory:
             body["tools"] = tools
         if response_format:
             body["response_format"] = response_format
+        if reasoning_effort:
+            body["reasoning_effort"] = reasoning_effort
 
         start = time.monotonic()
         for attempt in range(1, RETRIES + 2):
@@ -226,7 +234,8 @@ class TokenFactory:
                 cap = int(os.getenv("DAILY_TOKEN_CAP") or 0)
                 if cap and _spent.get(datetime.date.today(), 0) >= cap:
                     raise ModelError("E203")
-                async with asyncio.timeout(min(ATTEMPT_TIMEOUT, start + TOTAL_TIMEOUT - began)):
+                limit = min(attempt_timeout or ATTEMPT_TIMEOUT, start + TOTAL_TIMEOUT - began)
+                async with asyncio.timeout(limit):
                     reply = await self._once(body)
                 if seen:
                     seen(reply)
